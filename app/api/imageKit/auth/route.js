@@ -12,7 +12,7 @@ export async function GET() {
         { status: 401 }
       );
     }
-    // Get ImageKit credentials
+    // Get Imagekit credentials
 
     const publicKey = process.env.IMAGEKIT_PUBLIC_KEY;
     const privateKey = process.env.IMAGEKIT_PRIVATE_KEY;
