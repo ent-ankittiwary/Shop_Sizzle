@@ -12,6 +12,7 @@ export async function GET() {
         { status: 401 }
       );
     }
+    // Get ImageKit credentials
 
     const publicKey = process.env.IMAGEKIT_PUBLIC_KEY;
     const privateKey = process.env.IMAGEKIT_PRIVATE_KEY;
@@ -19,6 +20,9 @@ export async function GET() {
     if (!publicKey || !privateKey) {
       throw new Error("ImageKit credentials are missing");
     }
+
+        // Generate upload authentication parameters
+
 
     const { token, expire, signature } =
       getUploadAuthParams({
@@ -37,7 +41,7 @@ export async function GET() {
     console.error("ImageKit Auth Error:", error);
 
     return NextResponse.json(
-      { error: error.message || "Authentication failed" },
+      { error: error.message || "Unable to generate upload authentication"},
       { status: 500 }
     );
   }
