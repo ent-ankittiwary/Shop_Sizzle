@@ -286,17 +286,17 @@ export default function CreateStore() {
 
         if (data.status === "approved") {
           setMessage("Your store has been approved!");
-        } 
-        else if(data.status ==="rejected"){
-          setMessage("Your store request has been rejected, contact the admin for more details");
-        }
-        else {
+        } else if (data.status === "rejected") {
+          setMessage(
+            "Your store request has been rejected, contact the admin for more details",
+          );
+        } else {
           setMessage("Your store application is waiting for approval.");
         }
       }
     } catch (error) {
       console.error("Seller status error:", error);
-      toast.error(error?.response?.data?.error || error.message)
+      toast.error(error?.response?.data?.error || error.message);
     } finally {
       setLoading(false);
     }
@@ -406,18 +406,18 @@ export default function CreateStore() {
 
     // Step 4: Submit store information to backend
     const { data } = await axios.post("/api/store/create", formData);
-    
+
     console.log("Store creation response:", data);
-    
+
     // Step 5: Update UI after successful submission
     toast.success(data.message || "Store submitted successfully");
-    
+
     if (data.status) {
       setAlreadySubmitted(true);
       setStatus(data.status);
       setMessage("Your store application is waiting for approval.");
     }
-    
+
     await fetchSellerStatus();
     return data;
   };
