@@ -5,7 +5,12 @@ import {
   ClerkProvider} from "@clerk/nextjs";
 import { ImageKitProvider } from "@imagekit/next";
 import StoreProvider from "./StoreProvider";
-const outfit = Outfit({ subsets: ["latin"], weight: ["400", "500", "600"] });
+
+const outfit = Outfit({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-outfit",
+});
 
 export const metadata = {
   title: "GoCart. - Shop smarter",
