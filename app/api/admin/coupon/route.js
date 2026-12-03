@@ -82,7 +82,7 @@ export async function POST(request) {
 }
 
 
-// Delete coupon API
+// Delete coupon API /api/coupon?id=couponId
 export async function DELETE(request) {
   try {
     // FIX: Pass request to getAuth
