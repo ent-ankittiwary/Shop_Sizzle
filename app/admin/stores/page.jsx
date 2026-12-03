@@ -19,7 +19,7 @@ export default function AdminStores() {
 
         try{
             const token = await getToken();
-            const data = await axios.get('/api/admin/stores',{headers:{
+            const {data} = await axios.get('/api/admin/stores',{headers:{
                 Authorization: `Bearer ${token}`
             }})
             setStores(data.stores)
