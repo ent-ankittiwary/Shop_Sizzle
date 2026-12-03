@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { inngest } from "./client";
+import { step } from "inngest";
 
 // Inngest function to save user data in the database
 
