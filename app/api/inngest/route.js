@@ -1,6 +1,6 @@
 import { serve } from "inngest/next";
 import { inngest } from "../../../inngest/client";
-import { syncUserCreation, syncUserDeletion, syncUserUpdate } from "@/inngest/function";
+import { deleteCouponOnExpiry, syncUserCreation, syncUserDeletion, syncUserUpdate } from "@/inngest/function";
 
 //creating API that serves those inngest functions, need to write test scenario in live mode
 export const { GET, POST, PUT } = serve({
@@ -8,6 +8,7 @@ export const { GET, POST, PUT } = serve({
   functions: [
     syncUserCreation,
     syncUserDeletion,
-    syncUserUpdate
+    syncUserUpdate,
+    deleteCouponOnExpiry
   ],
 });
