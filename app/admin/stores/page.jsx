@@ -35,7 +35,7 @@ export default function AdminStores() {
         // Logic to toggle the status of a store
              try{
             const token = await getToken();
-            const data = await axios.get('/api/admin/toggle-store',{storeId},{headers:{
+            const data = await axios.post('/api/admin/toggle-store',{storeId},{headers:{
                 Authorization: `Bearer ${token}`
             }})
             await fetchStores();

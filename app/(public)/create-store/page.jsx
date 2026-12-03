@@ -13,6 +13,16 @@ export default function CreateStore() {
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+    const [storeInfo, setStoreInfo] = useState({
+    name: "",
+    username: "",
+    description: "",
+    email: "",
+    contact: "",
+    address: "",
+    image: "",
+  });
+
 
   const [imagePreview, setImagePreview] = useState("");
 
@@ -34,15 +44,6 @@ useEffect(() => {
   const { user, isLoaded } = useUser();
   const router = useRouter();
 
-  const [storeInfo, setStoreInfo] = useState({
-    name: "",
-    username: "",
-    description: "",
-    email: "",
-    contact: "",
-    address: "",
-    image: "",
-  });
 
   // Handle form input changes
   const onChangeHandler = (e) => {
@@ -252,11 +253,7 @@ useEffect(() => {
             <label className="mt-10 cursor-pointer">
               Store Logo
               <Image
-                src={
-                  storeInfo.image
-                    ? URL.createObjectURL(storeInfo.image)
-                    : assets.upload_area
-                }
+                src={imagePreview || assets.upload_area} 
                 className="rounded-lg mt-2 h-16 w-auto"
                 alt="Store logo preview"
                 width={150}
