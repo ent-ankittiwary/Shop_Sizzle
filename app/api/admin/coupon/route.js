@@ -2,39 +2,71 @@ import authAdmin from "@/middlewares/authAdmin";
 import { getAuth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { inngest } from "@/inngest/client";
-import {prisma} from "@/lib/prisma";
+import { prisma } from "@/lib/prisma";
 
 // Create coupon API
 
 export async function POST(request) {
   try {
+    // 1. Verify Admin authentication
     const { userId } = getAuth(request);
     const isAdmin = await authAdmin(userId);
 
     if (!isAdmin) {
-      return NextResponse.json(
-        { error: "Not authorized" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "Not authorized" }, { status: 401 });
     }
 
-    const { coupon } = await request.json();
+    // 2. Read request body
+    const body = await request.json();
 
+    // Supports both { coupon: {...} } and direct {...} payloads
+    const coupon = body.coupon ?? body;
+
+    // 3. Validate coupon code
     if (!coupon?.code?.trim()) {
       return NextResponse.json(
         { error: "Coupon code is required" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
-    coupon.code = coupon.code.trim().toUpperCase();
+    // 4. Convert and validate discount
+    const discount = Number(coupon.discount);
 
-    // Create the coupon only once
+    if (!Number.isFinite(discount) || discount < 1 || discount > 100) {
+      return NextResponse.json(
+        { error: "Discount must be between 1 and 100" },
+        { status: 400 },
+      );
+    }
+
+    // 5. Convert expiry date
+    const expiresAt = new Date(coupon.expiresAt);
+
+    if (isNaN(expiresAt.getTime())) {
+      return NextResponse.json(
+        { error: "Invalid coupon expiry date" },
+        { status: 400 },
+      );
+    }
+
+    // 6. Prepare correctly typed coupon data
+    const couponData = {
+      code: coupon.code.trim().toUpperCase(),
+      description: coupon.description?.trim() || "",
+      discount: discount,
+      forNewUser: Boolean(coupon.forNewUser),
+      forMember: Boolean(coupon.forMember),
+      isPublic: Boolean(coupon.isPublic),
+      expiresAt: expiresAt,
+    };
+
+    // 7. Save coupon in Neon using Prisma
     const newCoupon = await prisma.coupon.create({
-      data: coupon,
+      data: couponData,
     });
 
-    // Send expiry event separately
+    // 8. Schedule coupon expiry event
     try {
       await inngest.send({
         name: "app/coupon.expired",
@@ -46,14 +78,12 @@ export async function POST(request) {
     } catch (inngestError) {
       console.error("Inngest event failed:", inngestError);
 
-      // Coupon is already saved in the database
       return NextResponse.json(
         {
           message: "Coupon created, but expiry scheduling failed.",
           coupon: newCoupon,
-          warning: "Check your Inngest Event Key and configuration.",
         },
-        { status: 201 }
+        { status: 201 },
       );
     }
 
@@ -62,27 +92,26 @@ export async function POST(request) {
         message: "Coupon added successfully",
         coupon: newCoupon,
       },
-      { status: 201 }
+      { status: 201 },
     );
   } catch (error) {
     console.error("Create coupon error:", error);
 
     if (error.code === "P2002") {
       return NextResponse.json(
-        { error: "This coupon code already exists. Please use another code." },
-        { status: 409 }
+        { error: "This coupon code already exists." },
+        { status: 409 },
       );
     }
 
     return NextResponse.json(
       { error: error.message || "Failed to create coupon" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 }
 
-
-// Delete coupon API
+// Delete coupon API /api/coupon?id=couponId
 export async function DELETE(request) {
   try {
     // FIX: Pass request to getAuth
@@ -90,10 +119,7 @@ export async function DELETE(request) {
     const isAdmin = await authAdmin(userId);
 
     if (!isAdmin) {
-      return NextResponse.json(
-        { error: "Not authorized" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "Not authorized" }, { status: 401 });
     }
 
     const { searchParams } = request.nextUrl;
@@ -102,7 +128,7 @@ export async function DELETE(request) {
     if (!code) {
       return NextResponse.json(
         { error: "Coupon code is required" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -118,7 +144,7 @@ export async function DELETE(request) {
 
     return NextResponse.json(
       { error: error.code || error.message },
-      { status: 400 }
+      { status: 400 },
     );
   }
 }
@@ -130,10 +156,7 @@ export async function GET(request) {
     const isAdmin = await authAdmin(userId);
 
     if (!isAdmin) {
-      return NextResponse.json(
-        { error: "Not authorized" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "Not authorized" }, { status: 401 });
     }
 
     const coupons = await prisma.coupon.findMany({});
@@ -144,8 +167,7 @@ export async function GET(request) {
 
     return NextResponse.json(
       { error: error.code || error.message },
-      { status: 400 }
+      { status: 400 },
     );
   }
 }
-
