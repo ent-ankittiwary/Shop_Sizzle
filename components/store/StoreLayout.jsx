@@ -15,9 +15,21 @@ const StoreLayout = ({ children }) => {
     const [storeInfo, setStoreInfo] = useState(null)
 
     const fetchIsSeller = async () => {
-        setIsSeller(true)
-        setStoreInfo(dummyStoreData)
-        setLoading(false)
+        try{
+            const token = await getToken();
+            const {data} = await axios.get('/api/store/is-seller',{headers:{
+                Authorization :`Bearer ${token}`}});
+            setIsSeller(data.isSeller);
+            setStoreInfo(data.isSeller);
+
+        }
+        catch(error){
+            console.log(error);
+        }
+        finally{
+            setLoading(false);
+        }
+       
     }
 
     useEffect(() => {
