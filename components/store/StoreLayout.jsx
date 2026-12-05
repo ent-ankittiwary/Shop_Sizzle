@@ -5,7 +5,8 @@ import Link from "next/link"
 import { ArrowRightIcon } from "lucide-react"
 import SellerNavbar from "./StoreNavbar"
 import SellerSidebar from "./StoreSidebar"
-import { dummyStoreData } from "@/assets/assets"
+import { getToken } from "@clerk/nextjs"
+import axios from "axios"
 
 const StoreLayout = ({ children }) => {
 
@@ -20,7 +21,7 @@ const StoreLayout = ({ children }) => {
             const {data} = await axios.get('/api/store/is-seller',{headers:{
                 Authorization :`Bearer ${token}`}});
             setIsSeller(data.isSeller);
-            setStoreInfo(data.isSeller);
+            setStoreInfo(data.storeInfo);
 
         }
         catch(error){

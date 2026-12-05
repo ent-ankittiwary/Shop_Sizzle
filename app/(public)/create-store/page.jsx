@@ -8,12 +8,15 @@ import { useUser } from "@clerk/nextjs";
 import axios from "axios";
 import { upload } from "@imagekit/next";
 import { assets } from "../../../assets/assets";
-export default function CreateStore() {
+import StoreNavbar from "../../../components/store/StoreNavbar";
+import StoreSidebar from "../../../components/store/StoreSidebar";
+
+export default function CreateStore({ children }) {
   const [alreadySubmitted, setAlreadySubmitted] = useState(false);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
-    const [storeInfo, setStoreInfo] = useState({
+  const [storeInfo, setStoreInfo] = useState({
     name: "",
     username: "",
     description: "",
@@ -23,27 +26,25 @@ export default function CreateStore() {
     image: "",
   });
 
-
   const [imagePreview, setImagePreview] = useState("");
 
-useEffect(() => {
-  if (!(storeInfo.image instanceof File)) {
-    setImagePreview("");
-    return;
-  }
+  useEffect(() => {
+    if (!(storeInfo.image instanceof File)) {
+      setImagePreview("");
+      return;
+    }
 
-  const objectUrl = URL.createObjectURL(storeInfo.image);
+    const objectUrl = URL.createObjectURL(storeInfo.image);
 
-  setImagePreview(objectUrl);
+    setImagePreview(objectUrl);
 
-  return () => {
-    URL.revokeObjectURL(objectUrl);
-  };
-}, [storeInfo.image]);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [storeInfo.image]);
 
   const { user, isLoaded } = useUser();
   const router = useRouter();
-
 
   // Handle form input changes
   const onChangeHandler = (e) => {
@@ -253,7 +254,7 @@ useEffect(() => {
             <label className="mt-10 cursor-pointer">
               Store Logo
               <Image
-                src={imagePreview || assets.upload_area} 
+                src={imagePreview || assets.upload_area}
                 className="rounded-lg mt-2 h-16 w-auto"
                 alt="Store logo preview"
                 width={150}
@@ -352,11 +353,24 @@ useEffect(() => {
             {message}
           </p>
 
-          {status === "approved" && (
-            <p className="mt-5 text-slate-400">
-              Redirecting to dashboard in{" "}
-              <span className="font-semibold">5 seconds</span>
-            </p>
+          {status === "approved" ? (
+            <div className="flex flex-col h-screen">
+              <StoreNavbar />
+
+              <div className="flex flex-1 items-start h-full overflow-y-scroll no-scrollbar">
+                <StoreSidebar storeInfo={storeInfo} />
+
+                <div className="flex-1 h-full p-5 lg:pl-12 lg:pt-12 overflow-y-scroll">
+                  {children}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="min-h-[80vh] flex flex-col items-center justify-center">
+              <p className="sm:text-2xl lg:text-3xl mx-5 font-semibold text-slate-500 text-center max-w-2xl">
+                {message}
+              </p>
+            </div>
           )}
         </div>
       )}

@@ -4,6 +4,7 @@ import Link from "next/link"
 
 const StoreNavbar = () => {
     const {user} = useUser();
+    
 
 
     return (
