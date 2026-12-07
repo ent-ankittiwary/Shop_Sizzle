@@ -3,6 +3,7 @@
 import authSeller from "@/middlewares/authSeller";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAuth } from "@clerk/nextjs/server";
 
 export async function POST(request) {
   try {
@@ -36,7 +37,7 @@ export async function POST(request) {
       data: { inStock: !product.inStock },
     });
 
-    return NextResponse.json({ message: "product added successfullty" });
+    return NextResponse.json({ message: "product stock updated successfully" });
   } catch (error) {
     console.error(error);
     return NextResponse.json(

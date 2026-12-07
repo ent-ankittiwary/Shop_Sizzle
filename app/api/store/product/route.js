@@ -3,96 +3,148 @@ import authSeller from "@/middlewares/authSeller";
 import { getAuth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
-// Add a new product
+// ==========================================
+// ADD PRODUCT
+// ==========================================
+
 export async function POST(request) {
   try {
+    // STEP 1: Verify Clerk authentication
     const { userId } = getAuth(request);
-    //getting the storeId to add the product we need a middleware
+
+    if (!userId) {
+      return NextResponse.json(
+        { error: "Please login first" },
+        { status: 401 }
+      );
+    }
+
+    // STEP 2: Verify seller and get storeId
     const storeId = await authSeller(userId);
 
     if (!storeId) {
-      return NextResponse.json({ error: "not authorized" }, { status: 401 });
-    }
-
-    // Get the data from the form
-    const formData = await request.formData();
-    const name = formData.get("name");
-    const description = formData.get("description");
-    const mrp = Number(formData.get("mrp"));
-    const price = Number(formData.get("price"));
-    const category = formData.get("category");
-    const images = formData.getAll("images");
-
-    if (
-      !name ||
-      !description ||
-      mrp ||
-      price ||
-      category ||
-      images.length < 1
-    ) {
       return NextResponse.json(
-        { error: "missing product detail" },
-        { status: 400 },
+        { error: "Not authorized" },
+        { status: 403 }
       );
     }
-    // Uploading Images to Imagekit
-    const imagesUrl = await Promise.all(
-      images.map(async (image) => {
-        const buffer = Buffer.from(await image.arrayBuffer());
-        const response = await imagekit.upload({
-          file: buffer,
-          fileName: image.name,
-          folder: "products",
-        });
 
-        const url = imagekit.url({
-          path: response.filePath,
-          transformation: [
-            { quality: "auto" },
-            { format: "webp" },
-            { width: "1024" },
-          ],
-        });
-      }),
-    );
-    await prisma.product.create({
+    // STEP 3: Read JSON sent by frontend
+    const {
+      name,
+      description,
+      mrp,
+      price,
+      category,
+      images,
+    } = await request.json();
+
+    // STEP 4: Validate product information
+    if (
+      typeof name !== "string" ||
+      !name.trim() ||
+      typeof description !== "string" ||
+      !description.trim() ||
+      !Number.isFinite(mrp) ||
+      !Number.isFinite(price) ||
+      mrp <= 0 ||
+      price <= 0 ||
+      price > mrp ||
+      typeof category !== "string" ||
+      !category.trim() ||
+      !Array.isArray(images) ||
+      images.length < 1 ||
+      images.length > 4 ||
+      !images.every((url) => {
+        if (typeof url !== "string") return false;
+
+        try {
+          const parsedUrl = new URL(url);
+
+          return (
+            parsedUrl.protocol === "https:" &&
+            parsedUrl.hostname === "ik.imagekit.io"
+          );
+        } catch {
+          return false;
+        }
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Missing or invalid product details" },
+        { status: 400 }
+      );
+    }
+
+    // STEP 5: Save product in Neon using Prisma
+    const product = await prisma.product.create({
       data: {
-        name,
-        description,
+        name: name.trim(),
+        description: description.trim(),
         mrp,
         price,
-        category,
-        images: imagesUrl,
+        category: category.trim(),
+        images,
         storeId,
       },
     });
 
-    return NextResponse.json({ message: "Product added successfully" });
-  } catch (error) {
-    console.error(error);
+    // STEP 6: Send success response
     return NextResponse.json(
-      { error: error.code || error.message },
-      { status: 400 },
+      {
+        message: "Product added successfully",
+        product,
+      },
+      { status: 201 }
+    );
+
+  } catch (error) {
+    console.error("Add Product Error:", error);
+
+    return NextResponse.json(
+      { error: "Unable to add product" },
+      { status: 500 }
     );
   }
 }
 
-//Get all Products from a seller
+// ==========================================
+// GET ALL PRODUCTS OF SELLER
+// ==========================================
 
 export async function GET(request) {
   try {
     const { userId } = getAuth(request);
+
+    if (!userId) {
+      return NextResponse.json(
+        { error: "Please login first" },
+        { status: 401 }
+      );
+    }
+
     const storeId = await authSeller(userId);
 
     if (!storeId) {
-      return NextResponse.json({ error: "not authorized" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Not authorized" },
+        { status: 403 }
+      );
     }
+
+    const products = await prisma.product.findMany({
+      where: { storeId },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return NextResponse.json({ products });
+
   } catch (error) {
-    console.error(error);
+    console.error("Fetch Products Error:", error);
+
     return NextResponse.json(
-      { error: error.code || error.message },
-      { status: 400 },
+      { error: "Unable to fetch products" },
+      { status: 500 }
     );
   }
 }

@@ -34,7 +34,7 @@ export async function GET() {
       token,
       expire,
       signature,
-      publicKey,
+      publicKey:process.env.IMAGEKIT_PUBLIC_KEY,
     });
 
   } catch (error) {
