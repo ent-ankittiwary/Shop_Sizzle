@@ -1,4 +1,5 @@
 'use client'
+import Loading from "@/components/Loading";
 import ProductDescription from "@/components/ProductDescription";
 import ProductDetails from "@/components/ProductDetails";
 import { useParams } from "next/navigation";
@@ -33,6 +34,7 @@ export default function Product() {
                 </div>
 
                 {/* Product Details */}
+                
                 {product && (<ProductDetails product={product} />)}
 
                 {/* Description & Reviews */}
