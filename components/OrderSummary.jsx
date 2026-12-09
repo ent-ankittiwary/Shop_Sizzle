@@ -274,6 +274,9 @@ import AddressModal from "./AddressModal";
 import { useSelector } from "react-redux";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
+import { Show, useAuth, useUser } from "@clerk/nextjs";
+import axios from "axios";
+import { err } from "inngest/types";
 
 const EMPTY_ADDRESS_LIST = [];
 
@@ -281,6 +284,9 @@ const OrderSummary = ({ totalPrice, items }) => {
   const currency = process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || "$";
 
   const router = useRouter();
+
+  const user = useUser();
+  const {getToken} = useAuth();
 
   // Get addresses stored in Redux
   const addressList = useSelector(
@@ -292,16 +298,35 @@ const OrderSummary = ({ totalPrice, items }) => {
   const [showAddressModal, setShowAddressModal] = useState(false);
   const [couponCodeInput, setCouponCodeInput] = useState("");
   const [coupon, setCoupon] = useState("");
-
+  
   // Handle coupon code
+
   const handleCouponCode = async (event) => {
-    event.preventDefault();
+      event.preventDefault();
+      
+      try{
+          
+          // Coupon validation logic goes here
+        if(!user){
+            return toast('please login to proceed');
+        }
+        if (!couponCodeInput.trim()) {
+          return toast("Please enter a coupon code");
+        }
+        const token = await getToken();
+        const {data} = await axios.post('/api/coupon',{code:couponCodeInput},{
+            headers:{Authorization:`Bearer ${token}`}})
 
-    if (!couponCodeInput.trim()) {
-      throw new Error("Please enter a coupon code");
+         setCoupon(data.coupon);
+         toast.success("Coupon Applied");   
+
+
+    }catch(error){
+        toast.error(error?.response?.data?.error || error.message);
     }
+        
 
-    // Coupon validation logic goes here
+
   };
 
   // Handle address selection
@@ -446,7 +471,9 @@ const OrderSummary = ({ totalPrice, items }) => {
               {currency}
               {totalPrice.toLocaleString()}
             </p>
-            <p>Free</p>
+            <Show when={{plan:"plus"}} fallback={`${currency}5`}>
+              <p>Free</p>
+            </Show>
 
             {coupon && (
               <p>
@@ -462,7 +489,6 @@ const OrderSummary = ({ totalPrice, items }) => {
             onSubmit={(e) =>
               toast.promise(handleCouponCode(e), {
                 loading: "Checking Coupon...",
-                success: "Coupon applied!",
                 error: (err) => err.message,
               })
             }
@@ -507,11 +533,18 @@ const OrderSummary = ({ totalPrice, items }) => {
       <div className="flex justify-between py-4">
         <p>Total:</p>
 
+
         <p className="font-medium text-right">
-          {currency}
-          {coupon
+            <Show when={{plan:"plus"}} fallback={`${currency}${coupon
+            ? (totalPrice+5 - (coupon.discount / 100) * totalPrice).toFixed(2)
+            : (totalPrice+5).toLocaleString()}`}>
+                {currency}{coupon
             ? (totalPrice - (coupon.discount / 100) * totalPrice).toFixed(2)
-            : totalPrice.toLocaleString()}
+            : (totalPrice).toLocaleString()
+            }
+         
+
+            </Show>
         </p>
       </div>
 
