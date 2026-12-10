@@ -1,13 +1,14 @@
 
 //Update seller order status
 
+import { prisma } from "@/lib/prisma";
 import authSeller from "@/middlewares/authSeller";
 import { getAuth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
 export async function POST(request){
     try{
-        const {userId} = getAuth();
+        const {userId} = getAuth(request);
         const storeId = await authSeller(userId);
 
         if(!storeId){
