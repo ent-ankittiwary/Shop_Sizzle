@@ -2,23 +2,39 @@
 import Counter from "@/components/Counter";
 import OrderSummary from "@/components/OrderSummary";
 import PageTitle from "@/components/PageTitle";
-import { deleteItemFromCart } from "@/lib/features/cart/cartSlice";
-import { Trash2Icon } from "lucide-react";
+import { deleteItemFromCart, fetchCart } from "@/lib/features/cart/cartSlice";
+import { Trash2Icon,ShoppingBag } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { fetchAddress } from '@/lib/features/address/addressSlice';
+import { useAuth } from "@clerk/nextjs";
+import Loading from "@/components/Loading";
 
 export default function Cart() {
 
+    
+
     const currency = process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || '$';
     
-    const { cartItems } = useSelector(state => state.cart);
-    const products = useSelector(state => state.product.list);
+    // const { cartItems } = useSelector(state => state.cart);
+    // const products = useSelector(state => state.product.list);
+    const { cartItems, loading: cartLoading } = useSelector(
+    (state) => state.cart
+);
+
+const {
+    list: products,
+    loading: productsLoading,
+    loaded: productsLoaded
+} = useSelector((state) => state.product);
+    
 
     const dispatch = useDispatch();
 
     const [cartArray, setCartArray] = useState([]);
     const [totalPrice, setTotalPrice] = useState(0);
+    const [isCartLoading, setIsCartLoading] = useState(true);
 
     const createCartArray = () => {
         setTotalPrice(0);
@@ -34,7 +50,59 @@ export default function Cart() {
             }
         }
         setCartArray(cartArray);
+
     }
+
+    //Fetch address
+
+
+const { isLoaded, isSignedIn, getToken } = useAuth();
+
+useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
+
+    const loadAddresses = async () => {
+        try {
+            const token = await getToken();
+
+            if (token) {
+                await dispatch(fetchAddress({ token }));
+            }
+        } catch (error) {
+            console.error('Address fetching failed:', error);
+        }
+    };
+
+    loadAddresses();
+}, [isLoaded, isSignedIn, getToken, dispatch]);
+
+//Cart Loading
+useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
+
+    const loadCart = async () => {
+        try {
+              setIsCartLoading(true);
+            console.log("Starting cart fetch...");
+
+
+            const token = await getToken();
+
+            if (token) {
+                await dispatch(fetchCart({ token }));
+                console.log("Cart fetch completed:");
+
+            }
+        } catch (error) {
+            console.error('Cart loading failed:', error);
+        }
+        finally {
+            setIsCartLoading(false);
+        }
+    };
+
+    loadCart();
+}, [isLoaded, isSignedIn, getToken, dispatch]);
 
     const handleDeleteItemFromCart = (productId) => {
         dispatch(deleteItemFromCart({ productId }))
@@ -46,15 +114,36 @@ export default function Cart() {
         }
     }, [cartItems, products]);
 
+
+if (!productsLoaded || productsLoading || cartLoading) {
+    return (
+        <div className="min-h-[65vh] flex flex-col items-center justify-center text-center px-6">
+            <div className="relative flex items-center justify-center mb-6">
+                <div className="w-16 h-16 rounded-full border-4 border-slate-200 border-t-slate-700 animate-spin"></div>
+
+                <ShoppingBag className="absolute w-7 h-7 text-slate-700" />
+            </div>
+
+            <h2 className="text-2xl font-semibold text-slate-800 animate-pulse">
+                Your cart is building...
+            </h2>
+
+            <p className="text-sm text-slate-500 mt-2">
+                We're gathering your saved items. Please wait a moment.
+            </p>
+        </div>
+    );
+}
+else{
     return cartArray.length > 0 ? (
         <div className="min-h-screen mx-6 text-slate-800">
-
+    
             <div className="max-w-7xl mx-auto ">
                 {/* Title */}
                 <PageTitle heading="My Cart" text="items in your cart" linkText="Add more" />
-
+    
                 <div className="flex items-start justify-between gap-5 max-lg:flex-col">
-
+    
                     <table className="w-full max-w-4xl text-slate-600 table-auto">
                         <thead>
                             <tr className="max-sm:text-sm">
@@ -98,7 +187,12 @@ export default function Cart() {
         </div>
     ) : (
         <div className="min-h-[80vh] mx-6 flex items-center justify-center text-slate-400">
-            <h1 className="text-2xl sm:text-4xl font-semibold">Your cart is empty</h1>
+        <h1 className="text-2xl sm:text-4xl font-semibold">Your cart is empty</h1> 
+            
         </div>
     )
+    }
+
 }
+
+
