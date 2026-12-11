@@ -10,6 +10,7 @@ import {
   useUser,
   SignInButton,
   UserButton,
+  Show
 } from "@clerk/nextjs";
 
 const Navbar = () => {
@@ -41,14 +42,16 @@ const Navbar = () => {
             href="/"
             className="relative text-4xl font-semibold text-slate-700"
           >
-            <span className="text-green-600">go</span>cart
+            <span className="text-green-600">Shop </span>Sizzle
             <span className="text-green-600 text-5xl leading-0">
               .
             </span>
-
+            <Show when={{plan:"plus"}} fallback={null}>
             <p className="absolute text-xs font-semibold -top-1 -right-8 px-3 p-0.5 rounded-full flex items-center gap-2 text-white bg-green-500">
               plus
             </p>
+            </Show>
+
           </Link>
 
           {/* Desktop Menu */}
