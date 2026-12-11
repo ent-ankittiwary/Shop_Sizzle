@@ -32,7 +32,7 @@
 //                     }
 //         }
 //         //Check if coupon is applicable for new users
-        
+
 //                 if(couponCode && coupon.forNewUser){
 //                     const userOrders = await prisma.order.findMany({
 //                         where:{userId},
@@ -41,7 +41,7 @@
 //                         return NextResponse.json({error:"Coupon valid for new user only"},{status:400})
 //                     }
 //                 }
-        
+
 //                 const hasPlusPlan = has({plan:"plus"});
 //                 if(couponCode && coupon.forMember){
 //                     if(!hasPlusPlan){
@@ -49,7 +49,7 @@
 //                             error:"Coupon valid for new User Only"
 //                         },{status:403})
 //                     }
-        
+
 //                 }
 
 //             //Group Orders By storeId using a Map
@@ -147,7 +147,6 @@
 
 //     }
 // }
-
 
 // import { prisma } from "@/lib/prisma";
 // import { auth, getAuth } from "@clerk/nextjs/server";
@@ -343,7 +342,6 @@
 //     }
 // }
 
-
 // // Get all orders of logged-in user
 // export async function GET(request) {
 //     try {
@@ -398,331 +396,349 @@
 //     }
 // }
 
-
-
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import Stripe from "stripe";
 
 // ==========================================
 // CREATE ORDERS
 // ==========================================
 
 export async function POST(request) {
-    try {
-        // Clerk authentication
-        const { userId, has } = await auth();
+  try {
+    // Clerk authentication
+    const { userId, has } = await auth();
 
-        if (!userId) {
-            return NextResponse.json(
-                { error: "Please Login first to continue" },
-                { status: 401 }
-            );
-        }
-
-        // Check Plus subscription
-        const hasPlusPlan =
-            typeof has === "function" && has({ plan: "plus" });
-
-        // Get request body
-        const {
-            addressId,
-            items,
-            couponCode,
-            paymentMethod,
-        } = await request.json();
-
-        // Validate required fields
-        if (
-            !addressId ||
-            !paymentMethod ||
-            !Array.isArray(items) ||
-            items.length === 0
-        ) {
-            return NextResponse.json(
-                { error: "Missing order details" },
-                { status: 400 }
-            );
-        }
-
-        // ==========================================
-        // FIND AND VALIDATE COUPON
-        // ==========================================
-
-        let coupon = null;
-
-        if (couponCode) {
-            if (typeof couponCode !== "string") {
-                return NextResponse.json(
-                    { error: "Invalid coupon code" },
-                    { status: 400 }
-                );
-            }
-
-            coupon = await prisma.coupon.findFirst({
-                where: {
-                    code: couponCode.trim().toUpperCase(),
-                    expiresAt: {
-                        gt: new Date(),
-                    },
-                },
-            });
-
-            if (!coupon) {
-                return NextResponse.json(
-                    { error: "Coupon not found or expired" },
-                    { status: 404 }
-                );
-            }
-        }
-
-        // ==========================================
-        // CHECK NEW USER COUPON
-        // ==========================================
-
-        if (coupon?.forNewUser) {
-            const existingOrder = await prisma.order.findFirst({
-                where: { userId },
-                select: { id: true },
-            });
-
-            if (existingOrder) {
-                return NextResponse.json(
-                    { error: "Coupon valid for new users only" },
-                    { status: 400 }
-                );
-            }
-        }
-
-        // ==========================================
-        // CHECK PLUS MEMBER COUPON
-        // ==========================================
-
-        if (coupon?.forMember && !hasPlusPlan) {
-            return NextResponse.json(
-                { error: "Coupon valid for Plus members only" },
-                { status: 403 }
-            );
-        }
-
-        // ==========================================
-        // GROUP ORDERS BY STORE
-        // ==========================================
-
-        const ordersByStore = new Map();
-
-        for (const item of items) {
-            if (
-                !item.id ||
-                !Number.isInteger(item.quantity) ||
-                item.quantity <= 0
-            ) {
-                return NextResponse.json(
-                    { error: "Invalid product or quantity" },
-                    { status: 400 }
-                );
-            }
-
-            const product = await prisma.product.findUnique({
-                where: {
-                    id: item.id,
-                },
-            });
-
-            if (!product) {
-                return NextResponse.json(
-                    { error: `Product not found: ${item.id}` },
-                    { status: 404 }
-                );
-            }
-
-            if (!product.storeId) {
-                return NextResponse.json(
-                    { error: `Store not found for product: ${item.id}` },
-                    { status: 400 }
-                );
-            }
-
-            const storeId = product.storeId;
-
-            if (!ordersByStore.has(storeId)) {
-                ordersByStore.set(storeId, []);
-            }
-
-            ordersByStore.get(storeId).push({
-                id: item.id,
-                quantity: item.quantity,
-                price: Number(product.price),
-            });
-        }
-
-        // ==========================================
-        // CREATE SEPARATE ORDERS FOR EACH SELLER
-        // ==========================================
-
-        const ordersIds = [];
-        let fullAmount = 0;
-        let isShippingFeeAdded = false;
-
-        for (const [storeId, sellerItems] of ordersByStore.entries()) {
-
-            // Calculate seller order total
-            let total = sellerItems.reduce(
-                (acc, item) =>
-                    acc + item.price * item.quantity,
-                0
-            );
-
-            // Apply coupon discount
-            if (coupon) {
-                total -= (total * coupon.discount) / 100;
-            }
-
-            // Apply shipping fee for non-Plus members
-            if (!hasPlusPlan && !isShippingFeeAdded) {
-                total += 5;
-                isShippingFeeAdded = true;
-            }
-
-            total = Number(total.toFixed(2));
-
-            fullAmount += total;
-
-            // Create order
-            const order = await prisma.order.create({
-                data: {
-                    userId,
-                    storeId,
-                    addressId,
-                    total,
-                    paymentMethod,
-
-                    isCouponUsed: Boolean(coupon),
-
-                    coupon: coupon
-                        ? {
-                            code: coupon.code,
-                            discount: coupon.discount,
-                        }
-                        : {},
-
-                    orderItems: {
-                        create: sellerItems.map((item) => ({
-                            productId: item.id,
-                            quantity: item.quantity,
-                            price: item.price,
-                        })),
-                    },
-                },
-            });
-
-            ordersIds.push(order.id);
-        }
-
-        // ==========================================
-        // CLEAR USER CART
-        // ==========================================
-
-        await prisma.user.update({
-            where: {
-                id: userId,
-            },
-            data: {
-                cart: {},
-            },
-        });
-
-        // ==========================================
-        // SUCCESS RESPONSE
-        // ==========================================
-
-        return NextResponse.json(
-            {
-                message: "Order Placed Successfully",
-                ordersIds,
-                fullAmount: Number(fullAmount.toFixed(2)),
-            },
-            { status: 201 }
-        );
-
-    } catch (error) {
-        console.error("CREATE ORDER ERROR:", error);
-
-        return NextResponse.json(
-            {
-                error: error.message || "Internal Server Error",
-            },
-            { status: 500 }
-        );
+    if (!userId) {
+      return NextResponse.json(
+        { error: "Please Login first to continue" },
+        { status: 401 },
+      );
     }
-}
 
+    // Check Plus subscription
+    const hasPlusPlan = typeof has === "function" && has({ plan: "plus" });
+
+    // Get request body
+    const { addressId, items, couponCode, paymentMethod } =
+      await request.json();
+
+    // Validate required fields
+    if (
+      !addressId ||
+      !paymentMethod ||
+      !Array.isArray(items) ||
+      items.length === 0
+    ) {
+      return NextResponse.json(
+        { error: "Missing order details" },
+        { status: 400 },
+      );
+    }
+
+    // ==========================================
+    // FIND AND VALIDATE COUPON
+    // ==========================================
+
+    let coupon = null;
+
+    if (couponCode) {
+      if (typeof couponCode !== "string") {
+        return NextResponse.json(
+          { error: "Invalid coupon code" },
+          { status: 400 },
+        );
+      }
+
+      coupon = await prisma.coupon.findFirst({
+        where: {
+          code: couponCode.trim().toUpperCase(),
+          expiresAt: {
+            gt: new Date(),
+          },
+        },
+      });
+
+      if (!coupon) {
+        return NextResponse.json(
+          { error: "Coupon not found or expired" },
+          { status: 404 },
+        );
+      }
+    }
+
+    // ==========================================
+    // CHECK NEW USER COUPON
+    // ==========================================
+
+    if (coupon?.forNewUser) {
+      const existingOrder = await prisma.order.findFirst({
+        where: { userId },
+        select: { id: true },
+      });
+
+      if (existingOrder) {
+        return NextResponse.json(
+          { error: "Coupon valid for new users only" },
+          { status: 400 },
+        );
+      }
+    }
+
+    // ==========================================
+    // CHECK PLUS MEMBER COUPON
+    // ==========================================
+
+    if (coupon?.forMember && !hasPlusPlan) {
+      return NextResponse.json(
+        { error: "Coupon valid for Plus members only" },
+        { status: 403 },
+      );
+    }
+
+    // ==========================================
+    // GROUP ORDERS BY STORE
+    // ==========================================
+
+    const ordersByStore = new Map();
+
+    for (const item of items) {
+      if (!item.id || !Number.isInteger(item.quantity) || item.quantity <= 0) {
+        return NextResponse.json(
+          { error: "Invalid product or quantity" },
+          { status: 400 },
+        );
+      }
+
+      const product = await prisma.product.findUnique({
+        where: {
+          id: item.id,
+        },
+      });
+
+      if (!product) {
+        return NextResponse.json(
+          { error: `Product not found: ${item.id}` },
+          { status: 404 },
+        );
+      }
+
+      if (!product.storeId) {
+        return NextResponse.json(
+          { error: `Store not found for product: ${item.id}` },
+          { status: 400 },
+        );
+      }
+
+      const storeId = product.storeId;
+
+      if (!ordersByStore.has(storeId)) {
+        ordersByStore.set(storeId, []);
+      }
+
+      ordersByStore.get(storeId).push({
+        id: item.id,
+        quantity: item.quantity,
+        price: Number(product.price),
+      });
+    }
+
+    // ==========================================
+    // CREATE SEPARATE ORDERS FOR EACH SELLER
+    // ==========================================
+
+    const ordersIds = [];
+    let fullAmount = 0;
+    let isShippingFeeAdded = false;
+
+    for (const [storeId, sellerItems] of ordersByStore.entries()) {
+      // Calculate seller order total
+      let total = sellerItems.reduce(
+        (acc, item) => acc + item.price * item.quantity,
+        0,
+      );
+
+      // Apply coupon discount
+      if (coupon) {
+        total -= (total * coupon.discount) / 100;
+      }
+
+      // Apply shipping fee for non-Plus members
+      if (!hasPlusPlan && !isShippingFeeAdded) {
+        total += 5;
+        isShippingFeeAdded = true;
+      }
+
+      total = Number(total.toFixed(2));
+
+      fullAmount += total;
+
+      // Create order
+      const order = await prisma.order.create({
+        data: {
+          userId,
+          storeId,
+          addressId,
+          total,
+          paymentMethod,
+
+          isCouponUsed: Boolean(coupon),
+
+          coupon: coupon
+            ? {
+                code: coupon.code,
+                discount: coupon.discount,
+              }
+            : {},
+
+          orderItems: {
+            create: sellerItems.map((item) => ({
+              productId: item.id,
+              quantity: item.quantity,
+              price: item.price,
+            })),
+          },
+        },
+      });
+
+      ordersIds.push(order.id);
+    }
+    //======================================
+    // STRIPE PAYMENT INTEGRATION
+    //====================================
+
+    if (paymentMethod === "STRIPE") {
+      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+      const origin = await request.headers.get("origin");
+
+      const session = await stripe.checkout.sessions.create({
+        allowed_payment_method_types: ["card"],
+        line_items: [
+          {
+            price_data: {
+              currency: "usd",
+              product_data: {
+                name: "Order",
+              },
+              unit_amount: Math.round(fullAmount * 100),
+            },
+
+            quantity: 1,
+          },
+        ],
+
+        expires_at: Math.floor(Date.now() / 1000) + 30 * 60, //Current time+30 minutes
+        mode: "payment",
+        success_url: `${origin}/loading?nextUrl=orders`,
+        cancel_url:`${origin}/cart`,
+        metadata:{
+            orderIds:ordersIds.join(','),
+            userId,
+            appId:'gocart'
+        }
+      })
+      return NextResponse.json({session});
+    }
+
+    // ==========================================
+    // CLEAR USER CART
+    // ==========================================
+
+    await prisma.user.update({
+      where: {
+        id: userId,
+      },
+      data: {
+        cart: {},
+      },
+    });
+
+    // ==========================================
+    // SUCCESS RESPONSE
+    // ==========================================
+
+    return NextResponse.json(
+      {
+        message: "Order Placed Successfully",
+        ordersIds,
+        fullAmount: Number(fullAmount.toFixed(2)),
+      },
+      { status: 201 },
+    );
+  } catch (error) {
+    console.error("CREATE ORDER ERROR:", error);
+
+    return NextResponse.json(
+      {
+        error: error.message || "Internal Server Error",
+      },
+      { status: 500 },
+    );
+  }
+}
 
 // ==========================================
 // GET ALL ORDERS OF LOGGED-IN USER
 // ==========================================
 
 export async function GET() {
-    try {
-        // Clerk authentication
-        const { userId } = await auth();
+  try {
+    // Clerk authentication
+    const { userId } = await auth();
 
-        if (!userId) {
-            return NextResponse.json(
-                { error: "Please Login first to continue" },
-                { status: 401 }
-            );
-        }
-
-        // Fetch user's orders
-        const orders = await prisma.order.findMany({
-            where: {
-                userId,
-                OR: [
-                    {
-                        paymentMethod: "COD",
-                    },
-                    {
-                        AND: [
-                            {
-                                paymentMethod: "STRIPE",
-                            },
-                            {
-                                isPaid: true,
-                            },
-                        ],
-                    },
-                ],
-            },
-
-            include: {
-                orderItems: {
-                    include: {
-                        product: true,
-                    },
-                },
-
-                address: true,
-            },
-
-            orderBy: {
-                createdAt: "desc",
-            },
-        });
-
-        return NextResponse.json(
-            { orders },
-            { status: 200 }
-        );
-
-    } catch (error) {
-        console.error("GET ORDERS ERROR:", error);
-
-        return NextResponse.json(
-            {
-                error: error.message || "Internal Server Error",
-            },
-            { status: 500 }
-        );
+    if (!userId) {
+      return NextResponse.json(
+        { error: "Please Login first to continue" },
+        { status: 401 },
+      );
     }
+
+    // Fetch user's orders
+    const orders = await prisma.order.findMany({
+      where: {
+        userId,
+        OR: [
+          {
+            paymentMethod: "COD",
+          },
+          {
+            AND: [
+              {
+                paymentMethod: "STRIPE",
+              },
+              {
+                isPaid: true,
+              },
+            ],
+          },
+        ],
+      },
+
+      include: {
+        orderItems: {
+          include: {
+            product: true,
+          },
+        },
+
+        address: true,
+      },
+
+      orderBy: {
+        createdAt: "desc",
+      },
+    });
+
+    return NextResponse.json({ orders }, { status: 200 });
+  } catch (error) {
+    console.error("GET ORDERS ERROR:", error);
+
+    return NextResponse.json(
+      {
+        error: error.message || "Internal Server Error",
+      },
+      { status: 500 },
+    );
+  }
 }
