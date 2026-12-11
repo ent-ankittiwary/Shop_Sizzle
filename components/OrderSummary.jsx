@@ -271,12 +271,12 @@
 import { PlusIcon, XIcon } from "lucide-react";
 import React, { useState } from "react";
 import AddressModal from "./AddressModal";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
 import { Show, useAuth, useUser } from "@clerk/nextjs";
 import axios from "axios";
-import { err } from "inngest/types";
+import { fetchCart } from "@/lib/features/cart/cartSlice";
 
 const EMPTY_ADDRESS_LIST = [];
 
@@ -287,6 +287,7 @@ const OrderSummary = ({ totalPrice, items }) => {
 
   const user = useUser();
   const {getToken} = useAuth();
+  const dispatch = useDispatch(); 
 
   // Get addresses stored in Redux
   const addressList = useSelector(
@@ -342,19 +343,61 @@ const OrderSummary = ({ totalPrice, items }) => {
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
 
-    const hasItems = Array.isArray(items)
-      ? items.length > 0
-      : items && typeof items === "object"
-        ? Object.keys(items).length > 0
-        : false;
+    try{
+        if(!user){
+            return toast('Please login to place an order');
+        }
+        if (!selectedAddress) {
+          throw new Error("Please select a delivery address");
+        }
 
-    if (!hasItems) {
-      throw new Error("Your cart is empty");
+        const hasItems = Array.isArray(items)
+          ? items.length > 0
+          : items && typeof items === "object"
+            ? Object.keys(items).length > 0
+            : false;
+        if (!hasItems) {
+          throw new Error("Your cart is empty");
+        }
+        const token = await getToken();
+
+        const orderData = {
+            addressId:selectedAddress.id,
+            items,
+            paymentMethod
+        }
+
+        if(coupon){
+            orderData.couponCode = coupon.code
+        }
+
+        //create order
+
+        const {data} = await axios.post('/api/orders',orderData,{
+            headers:{Authorization:`Bearer ${token}`}
+        }) 
+
+        if(paymentMethod===`STRIPE`){
+            window.location.href = data.session.url;
+        }
+        else{
+            toast.success(data.message);
+            router.push('/orders');
+            dispatch(fetchCart({getToken}));
+        }
+
+
+
+
+    }catch(error){
+        toast.error(error?.response?.data?.error || error?.message)
     }
 
-    if (!selectedAddress) {
-      throw new Error("Please select a delivery address");
-    }
+
+
+
+
+
 
     router.push("/orders");
   };

@@ -6,6 +6,8 @@ import { MailIcon, MapPinIcon } from "lucide-react"
 import Loading from "@/components/Loading"
 import Image from "next/image"
 import { dummyStoreData, productDummyData } from "@/assets/assets"
+import axios from "axios"
+import toast from "react-hot-toast"
 
 export default function StoreShop() {
 
@@ -15,8 +17,16 @@ export default function StoreShop() {
     const [loading, setLoading] = useState(true)
 
     const fetchStoreData = async () => {
-        setStoreInfo(dummyStoreData)
-        setProducts(productDummyData)
+        try{
+            const {data} = await axios.get(`/api/store/store-info?username=${username}`);
+            setStoreInfo(data.store);
+            setProducts(data.store.Product);
+
+        }catch(error){
+            toast.error(error?.response?.data?.error || error.message);
+
+        }
+        
         setLoading(false)
     }
 
@@ -60,7 +70,7 @@ export default function StoreShop() {
             <div className=" max-w-7xl mx-auto mb-40">
                 <h1 className="text-2xl mt-12">Shop <span className="text-slate-800 font-medium">Products</span></h1>
                 <div className="mt-5 grid grid-cols-2 sm:flex flex-wrap gap-6 xl:gap-12 mx-auto">
-                    {products.map((product) => <ProductCard key={product.id} product={product} />)}
+                    {!products ? (<p>This store has no products registered yet</p>) : (products.map((product) => <ProductCard key={product.id} product={product} />))}
                 </div>
             </div>
         </div>
